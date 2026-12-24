@@ -1,15 +1,33 @@
-<p align="center">
-  <img src="assets/cover.png" alt="odata-incremental-sync · Verde Terminal cover" width="100%" />
-</p>
+<p align="center"><img src="assets/gavi/cover-en.png" alt="GaviSync" width="100%"></p>
 
-# odata-incremental-sync
+<h1 align="center">GaviSync</h1>
+<p align="center"><b>Copies only what changed between systems, instead of everything again.</b></p>
 
-[![CI](https://github.com/gavicode/odata-incremental-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/odata-incremental-sync/actions/workflows/ci.yml)
+<div align="center">
+
+[![CI](https://github.com/gavicode/GaviSync/actions/workflows/ci.yml/badge.svg)](https://github.com/gavicode/GaviSync/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20to%203.13-blue)
 ![Databases](https://img.shields.io/badge/tested%20on-MySQL%208%20%7C%20PostgreSQL%2016%20%7C%20SQLite-informational)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-English | [Português](README.pt-BR.md)
+</div>
+
+<p align="center"><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+## ▶ See it working
+
+<a href="https://gavicode.github.io/assets/video/odata.mp4"><img src="assets/gavi/demo.gif" alt="GaviSync demo" width="100%"></a>
+
+<sub>Click to watch the full video · 100% fictional data</sub>
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **The problem** | Syncing everything every time is slow and loads the source system. |
+| **What it does** | Incremental (delta) OData sync to MySQL, PostgreSQL or SQLite. |
+| **The result** | Fresh data with a fraction of the load. |
+| **Who it's for** | Companies integrating an ERP with a database or BI. |
 
 Incremental sync and key-only reconciliation for OData APIs (ERPs, fiscal platforms, Dynamics,
 SAP Gateway): checkpoints that only move after your data is saved, safe paging, retries with
@@ -35,9 +53,9 @@ This library fixes each of those with small, tested pieces.
 Requires Python 3.10 or newer.
 
 ```bash
-pip install "odata-incremental-sync @ git+https://github.com/gavicode/odata-incremental-sync.git"
+pip install "odata-incremental-sync @ git+https://github.com/gavicode/GaviSync.git"
 # with database drivers:
-pip install "odata-incremental-sync[mysql,postgres] @ git+https://github.com/gavicode/odata-incremental-sync.git"
+pip install "odata-incremental-sync[mysql,postgres] @ git+https://github.com/gavicode/GaviSync.git"
 ```
 
 ## Usage
