@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlsplit
 
 import requests
 
@@ -17,6 +18,8 @@ from .errors import AuthError, ODataError, RetryExhausted
 log = logging.getLogger("odata_sync")
 
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+REDIRECT_STATUS = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
 # Characters OData expects literally in query values. Spaces become %20, never "+".
 _SAFE = "$(),'*:@/=;"
 
@@ -70,6 +73,22 @@ def retry_after_seconds(header: str | None, now: datetime | None = None) -> floa
     return max(0.0, (when - now).total_seconds())
 
 
+def _prepared(base: str, url: str) -> str:
+    """The URL after ``requests`` normalizes it, so what is checked is what is sent."""
+    try:
+        prepared = requests.Request("GET", urljoin(base, url)).prepare().url or ""
+        _origin(prepared)
+        return prepared
+    except (requests.RequestException, ValueError) as exc:
+        raise ODataError(f"invalid address {url.split('?')[0]!r}: {exc}") from None
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    return scheme, (parts.hostname or "").lower(), parts.port or {"http": 80, "https": 443}.get(scheme)
+
+
 class ODataClient:
     """
     Parameters
@@ -81,6 +100,9 @@ class ODataClient:
     backoff: base delay; attempt ``n`` waits ``backoff * 2**n`` seconds (capped by
         ``max_backoff``) unless the server sends ``Retry-After``.
     max_top: largest ``$top`` the server accepts. Bigger page sizes are reduced to it.
+    trusted_origins: other addresses, e.g. ``https://erp-node2.exemplo.test``, that ``nextLink``
+        or a redirect may point to. The token goes along, so any address that is not here or in ``base_url``
+        is refused.
     """
 
     def __init__(
@@ -96,6 +118,7 @@ class ODataClient:
         headers: dict[str, str] | None = None,
         session: requests.Session | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        trusted_origins: Iterable[str] = (),
     ) -> None:
         self.base_url = base_url if base_url.endswith("/") else base_url + "/"
         self.timeout = timeout
@@ -111,6 +134,7 @@ class ODataClient:
             self.session.auth = auth
         if headers:
             self.session.headers.update(headers)
+        self._origins = {_origin(_prepared("", u)) for u in (self.base_url, *trusted_origins)}
         self._sleep = sleep
         self.requests_made = 0
 
@@ -121,17 +145,41 @@ class ODataClient:
         query = encode_query(params or {})
         return f"{url}?{query}" if query else url
 
+    def _checked(self, base: str, url: str) -> str:
+        """The address exactly as it will be requested, refused if it is not one of ours."""
+        url = _prepared(base, url)
+        if _origin(url) not in self._origins:
+            raise ODataError(
+                f"refusing to send credentials to {url.split('?')[0]}: it is outside base_url. "
+                "If the address is yours, add it to trusted_origins"
+            )
+        return url
+
+    def _get(self, url: str) -> requests.Response:
+        """GET that applies the same check to every redirect, because the headers go along."""
+        for _ in range(MAX_REDIRECTS + 1):
+            response = self.session.get(url, timeout=self.timeout, allow_redirects=False)
+            if response.status_code not in REDIRECT_STATUS or "Location" not in response.headers:
+                return response
+            location = response.headers["Location"]
+            with contextlib.suppress(UnicodeError):  # http.client reads headers as latin-1
+                location = location.encode("latin-1").decode("utf-8")
+            url = self._checked(url, location)
+        raise ODataError(f"more than {MAX_REDIRECTS} redirects, stopping at {url.split('?')[0]}")
+
     def get_json(self, url: str) -> Any:
         """GET with retries. ``url`` may be absolute or relative to ``base_url``."""
-        url = urljoin(self.base_url, url)
+        url = self._checked(self.base_url, url)
         last_error = ""
         for attempt in range(self.max_retries + 1):
             wait: float | None = None
             try:
                 self.requests_made += 1
-                response = self.session.get(url, timeout=self.timeout)
+                response = self._get(url)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
+            except (requests.RequestException, ValueError) as exc:  # e.g. an impossible port in a redirect
+                raise ODataError(f"cannot read {url.split('?')[0]}: {exc}") from None
             else:
                 status = response.status_code
                 if status in (401, 403):
@@ -213,6 +261,7 @@ class ODataClient:
         skip = 0
         pages = 0
         server_paging = False
+        seen_links: set[str] = set()
         while True:
             if records:
                 pages += 1
@@ -221,7 +270,11 @@ class ODataClient:
                 return
             if next_link:
                 server_paging = True
-                payload = self.get_json(next_link)
+                next_url = self._checked(self.base_url, next_link)
+                if next_url in seen_links:
+                    raise ODataError(f"server repeated the same nextLink, stopping to avoid a loop: {next_url}")
+                seen_links.add(next_url)
+                payload = self.get_json(next_url)
                 records, next_link = extract_records(payload), extract_next_link(payload)
                 continue
             # Once the server drives paging, a page without nextLink is the last one.

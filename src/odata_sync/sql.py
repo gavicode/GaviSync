@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 @dataclass(frozen=True)
@@ -18,7 +18,7 @@ class Dialect:
 
     def ident(self, name: str) -> str:
         """Quote an identifier after checking it, so table/column names can't inject SQL."""
-        if not _IDENT.match(name):
+        if not _IDENT.fullmatch(name):
             raise ValueError(f"invalid SQL identifier: {name!r} (letters, digits and _ only)")
         return f"{self.quote_char}{name}{self.quote_char}"
 
@@ -29,16 +29,17 @@ class Dialect:
         """INSERT that updates the row when the key already exists."""
         cols = ", ".join(self.ident(c) for c in columns)
         others = [c for c in columns if c != key]
-        head = f"INSERT INTO {self.ident(table)} ({cols}) VALUES ({self.params(len(columns))})"
+        # names went through ident(); the values are always parameters
+        head = f"INSERT INTO {self.ident(table)} ({cols}) VALUES ({self.params(len(columns))})"  # nosec B608
         if self.name == "mysql":
             if not others:
                 return head.replace("INSERT", "INSERT IGNORE", 1)
             sets = ", ".join(f"{self.ident(c)} = VALUES({self.ident(c)})" for c in others)
-            return f"{head} ON DUPLICATE KEY UPDATE {sets}"
+            return f"{head} ON DUPLICATE KEY UPDATE {sets}"  # nosec B608
         if not others:
             return f"{head} ON CONFLICT ({self.ident(key)}) DO NOTHING"
         sets = ", ".join(f"{self.ident(c)} = excluded.{self.ident(c)}" for c in others)
-        return f"{head} ON CONFLICT ({self.ident(key)}) DO UPDATE SET {sets}"
+        return f"{head} ON CONFLICT ({self.ident(key)}) DO UPDATE SET {sets}"  # nosec B608
 
     def create_table(self, table: str, columns: list[str], key: str) -> str:
         defs = [

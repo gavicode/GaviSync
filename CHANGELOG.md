@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Security:** the client no longer follows a `nextLink` or a redirect to another address, which
+  would send the token there. If your server really uses another address, for example behind a
+  proxy, list it in `trusted_origins` (or `ODATA_TRUSTED_ORIGINS` in the job).
+- A server that repeats the same `nextLink` now stops with an error instead of looping forever.
+- `odata-sync-job`: a PostgreSQL password with a space or a quote now works.
+- Security policy with a private contact.
+- The code goes through Bandit on every push, and the check for known flaws in the libraries now
+  fails when it finds one (before, it always passed).
+
 ## 1.0.0 (2026-11-26)
 
 First release.

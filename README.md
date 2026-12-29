@@ -141,6 +141,8 @@ for page in client.iter_pages("Customers", filter="Active eq true", orderby="Id"
     ...
 ```
 
+- `nextLink` and redirects are followed only on the address of `base_url`, because the token goes
+  along. List any other address of yours in `trusted_origins` (`ODATA_TRUSTED_ORIGINS` in the job).
 - `iter_pages` follows `@odata.nextLink` when the server sends it and falls back to
   `$top`/`$skip` otherwise; OData v4 (`value`) and v2 (`d.results`, `__next`) responses work.
 - Retries 429, 500, 502, 503, 504, connection errors and timeouts with exponential backoff,

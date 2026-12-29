@@ -89,7 +89,7 @@ class SqlCheckpoint(CheckpointStore):
     def get(self, name: str) -> str | None:
         cur = self.conn.cursor()
         cur.execute(
-            f"SELECT {self.d.ident('value')} FROM {self.d.ident(self.table)} "
+            f"SELECT {self.d.ident('value')} FROM {self.d.ident(self.table)} "  # nosec B608
             f"WHERE {self.d.ident('name')} = {self.d.placeholder}",
             (name,),
         )

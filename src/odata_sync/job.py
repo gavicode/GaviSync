@@ -11,6 +11,8 @@ Optional:
   ODATA_TOKEN        bearer token (better: mount it from Secret Manager)
   ODATA_PAGE_SIZE    default 500
   ODATA_MAX_TOP      largest $top the server accepts
+  ODATA_TRUSTED_ORIGINS  other addresses of the same server, separated by commas, that its links or
+                     redirects may use, e.g. https://erp-node2.exemplo.test
   ODATA_LOOKBACK_MINUTES  default 5
   ODATA_START        ISO date/time with offset for the very first run
   ODATA_DATE_STYLE   offset | utc | local | v2 (default offset)
@@ -78,6 +80,11 @@ def parse_target(url: str) -> Target:
     )
 
 
+def _quote(value: object) -> str:
+    """A conninfo value, so a space or a quote in the password can't become another option."""
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 def open_sink(target: Target, table: str, key: str) -> SqlSink:
     if target.kind == "sqlite":
         return SqliteSink(target.path, table, key, create_table=True)
@@ -92,10 +99,14 @@ def open_sink(target: Target, table: str, key: str) -> SqlSink:
             password=target.password,
             database=target.database,
         )
-    conninfo = (
-        f"host={target.host} port={target.port or 5432} dbname={target.database} "
-        f"user={target.user} password={target.password}"
-    )
+    parts = {
+        "host": target.host,
+        "port": target.port or 5432,
+        "dbname": target.database,
+        "user": target.user,
+        "password": target.password,
+    }
+    conninfo = " ".join(f"{name}={_quote(value)}" for name, value in parts.items())
     return PostgresSink.connect(conninfo, table, key, create_table=True)
 
 
@@ -117,6 +128,7 @@ def run(env: Mapping[str, str] | None = None) -> dict[str, Any]:
         _require(env, "ODATA_URL"),
         token=env.get("ODATA_TOKEN") or None,
         max_top=int(env["ODATA_MAX_TOP"]) if env.get("ODATA_MAX_TOP") else None,
+        trusted_origins=[o.strip() for o in env.get("ODATA_TRUSTED_ORIGINS", "").split(",") if o.strip()],
     )
     sink = open_sink(target, env.get("TARGET_TABLE") or entity.lower(), key)
     checkpoint = env.get("CHECKPOINT", "target")

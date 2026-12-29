@@ -86,7 +86,7 @@ class SqlSink:
         for i in range(0, len(keys), chunk):
             part = keys[i : i + chunk]
             cur.execute(
-                f"SELECT {d.ident(self.key_field)} FROM {d.ident(self.table)} "
+                f"SELECT {d.ident(self.key_field)} FROM {d.ident(self.table)} "  # nosec B608
                 f"WHERE {d.ident(self.key_field)} IN ({d.params(len(part))})",
                 part,
             )
@@ -96,7 +96,7 @@ class SqlSink:
 
     def count(self) -> int:
         cur = self.conn.cursor()
-        cur.execute(f"SELECT COUNT(*) FROM {self.dialect.ident(self.table)}")
+        cur.execute(f"SELECT COUNT(*) FROM {self.dialect.ident(self.table)}")  # nosec B608
         (n,) = cur.fetchone()
         self.conn.commit()
         return int(n)
